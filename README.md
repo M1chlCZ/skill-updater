@@ -21,14 +21,13 @@ skillup
 You can also build it with Go 1.25 or newer. Keep Git on your PATH.
 
 ```sh
-go install github.com/M1chlCZ/skill-updater/cmd/skillup@v0.6.2
+go install github.com/M1chlCZ/skill-updater/cmd/skillup@v0.7.0
 skillup
 ```
 
 Go puts the binary in `GOBIN` or `$(go env GOPATH)/bin` by default. Add
 that directory to your PATH if your shell can't find `skillup`.
-The terminal interface was tested on macOS. The same Go and Git commands
-work on Linux, including in WSL.
+The same Go and Git commands work on macOS and Linux, including in WSL.
 
 ## Using skillup
 
@@ -137,11 +136,16 @@ the source and version. [Agent Skills specification](https://agentskills.io/spec
 The dashboard uses Lip Gloss for its layout and
 Bubbles for search input and the loading animation during checks and updates.
 
+GitHub Actions runs the same checks on macOS and Linux for every branch push
+and pull request. To reproduce them, run these commands from the repository root.
+
 ```sh
 go test ./...
 go vet ./...
-go run ./cmd/skillup
-go run ./cmd/skillup --check
+bash scripts/smoke-test.sh
 ```
+
+The smoke test builds the CLI, runs `--help`, and verifies that `--check` finds
+a skill in a temporary inventory. Run `go run ./cmd/skillup` to try the dashboard.
 
 Licensed under [MIT](LICENSE).
