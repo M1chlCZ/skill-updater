@@ -148,4 +148,16 @@ bash scripts/smoke-test.sh
 The smoke test builds the CLI, runs `--help`, and verifies that `--check` finds
 a skill in a temporary inventory. Run `go run ./cmd/skillup` to try the dashboard.
 
-Licensed under [MIT](LICENSE).
+## Support Skillup
+
+If Skillup helps you, you can support its development through
+[GitHub Sponsors](https://github.com/sponsors/M1chlCZ),
+[Ko-fi](https://ko-fi.com/m1chl),
+[Buy Me a Coffee](https://buymeacoffee.com/xdujifyzvt), or
+[PayPal](https://paypal.me/m1chlcz).
+
+Stars, bug reports, and contributions are welcome.
+
+## License
+
+Skillup is licensed under [MIT](LICENSE).
