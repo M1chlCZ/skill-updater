@@ -142,26 +142,40 @@ func (m screen) dashboardKeys(hasSkills bool, width int) string {
 	if width < 17 {
 		return "q quit"
 	}
-	if !hasSkills {
-		if width < 30 {
-			return "/ search · q quit"
+	if width < 32 {
+		if hasSkills {
+			if width < 22 {
+				return "↵ actions · q quit"
+			}
+			return "↵ actions · ? · q quit"
 		}
-		return "/ search · ? help · q quit"
+		return "? help · q quit"
 	}
-	bulk := ""
-	if slices.ContainsFunc(m.rows, func(row *skill) bool { return row.status == available }) {
-		bulk = " · a update all"
+	footer := "Ctrl+P commands · ? help · q quit"
+	if hasSkills {
+		footer = "Enter actions · " + footer
 	}
-	switch {
-	case width >= 100:
-		return "Enter actions · ↑/↓ move · / search" + bulk + " · Ctrl+P commands · ? help · q quit"
-	case width >= 60:
-		return "Enter actions · ↑/↓ move" + bulk + " · ? help · q quit"
-	case width >= 32:
-		return "Enter actions · ? help · q quit"
-	default:
-		return "↵ actions · q quit"
+	if ansi.StringWidth(footer) > width {
+		if hasSkills {
+			return "↵ actions · Ctrl+P · ? · q quit"
+		}
+		return "Ctrl+P · ? help · q quit"
 	}
+	if width >= 60 {
+		var keys []string
+		if hasSkills {
+			keys = append(keys, "↑/↓ move")
+		}
+		if m.canUpdateAll() {
+			keys = append(keys, allUpdatesCommand.key+" update all")
+		}
+		for _, key := range keys {
+			if ansi.StringWidth(key+" · "+footer) <= width {
+				footer = key + " · " + footer
+			}
+		}
+	}
+	return footer
 }
 
 func (m screen) activityLine() string {
@@ -215,7 +229,7 @@ func (m screen) dashboardBody(rows []*skill, width, room int) []string {
 		detailWidth := width - listWidth - 3
 		preview := []string{panelTitle(printable(row.name)), statusBadge(row.status, false)}
 		preview = append(preview, wrapLines(details, detailWidth)...)
-		preview = append(preview, "", accent("Enter  Open skill menu"))
+		preview = append(preview, "", accent("Enter  Open selected skill actions"))
 		lines := make([]string, min(room, max(len(list), len(preview))))
 		for i := range lines {
 			left, right := "", ""

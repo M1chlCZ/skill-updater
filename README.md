@@ -21,7 +21,7 @@ skillup
 You can also build it with Go 1.25 or newer. Keep Git on your PATH.
 
 ```sh
-go install github.com/M1chlCZ/skill-updater/cmd/skillup@v0.7.0
+go install github.com/M1chlCZ/skill-updater/cmd/skillup@v0.8.0
 skillup
 ```
 
@@ -39,7 +39,9 @@ The same Go and Git commands work on macOS and Linux, including in WSL.
 | `skillup --check --skill demo` | Checks the installation named exactly `demo`. |
 | `skillup --apply --skill demo` | Applies an eligible update to that installation. |
 
-Move with **↑/↓** and press **Enter** to open a small menu beside the selected row. Choose **View details** for the full installation record. When an update is available, **Enter** opens the confirmation.
+Move with **↑/↓** and press **Enter** to open a small menu beside the selected
+row. Choose **View details** for the full installation record or
+**Update selected skill** to review an available update.
 Press **Enter** again to apply a single-folder update. Press **y** to confirm
 an update to a Git checkout or all eligible skills. **Esc** goes back.
 
@@ -47,9 +49,16 @@ Press **/** to search by skill name, location label, or install path. Press
 **Enter** to keep the search and return to the list. **f** cycles through All,
 Updates, and Local changes. **Esc** clears the search, then the status filter.
 
-**Ctrl+P** opens a searchable command palette. **?** shows keyboard shortcuts.
-Use **u** to review the selected update, **a** to review all eligible updates,
-**r** to check again, or **q** to quit. The all-skills action includes rows
+**Ctrl+P** opens the command palette. Type part of an action's name, choose it
+with **↑/↓**, and press **Enter** to run it. **Esc** returns to the previous
+view. Open help with **?** from the list, row menu, or skill detail. In the
+palette, choose **Show keyboard shortcuts** for help with the view it opened
+from.
+
+From the list, use **u** to review the selected update, **a** to review all
+available updates, **r** to check again, or **q** to quit. The palette and row
+menu offer actions when they are available. An update opens the same
+confirmation from any entry point. The all-skills action includes updates
 hidden by search or filters.
 
 The skill panel shows the manager, skip reason, source, revision, and install

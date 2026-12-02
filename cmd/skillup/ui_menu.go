@@ -13,51 +13,49 @@ type pairResult struct {
 	err    error
 }
 
-const (
-	updateItem  = "Update skill"
-	pairItem    = "Link GitHub source"
-	detailsItem = "View details"
-)
-
-func (m screen) menuItems() []string {
-	var items []string
+func (m screen) menuItems() []panelCommand {
+	if m.selected == nil {
+		return nil
+	}
+	var items []panelCommand
 	if m.canUpdateSelected() {
-		items = append(items, updateItem)
+		items = append(items, selectedUpdateCommand)
 	}
-	if !m.busy && m.selected != nil && m.selected.manager == "Unknown" {
-		items = append(items, pairItem)
+	if !m.busy && m.selected.manager == "Unknown" {
+		items = append(items, linkSourceCommand)
 	}
-	return append(items, detailsItem)
+	return append(items, detailsCommand)
+}
+
+func (m screen) openSource() (screen, tea.Cmd) {
+	m.sourceReturn, m.panel = m.panel, sourcePanel
+	m.err = nil
+	m.sourceInput = newSearch()
+	m.sourceInput.Prompt = "› "
+	m.sourceInput.Placeholder = "owner/repository"
+	width, _ := m.size()
+	m.sourceInput.SetWidth(max(1, min(width-6, 44)))
+	cmd := m.sourceInput.Focus()
+	return m, cmd
 }
 
 func (m screen) handleMenu(msg tea.KeyPressMsg) (screen, tea.Cmd) {
 	items := m.menuItems()
-	index := min(m.menuIndex, len(items)-1)
+	if len(items) == 0 {
+		m.panel = dashboardPanel
+		return m, nil
+	}
+	index := commandIndex(items, m.menuChoice)
 	switch msg.String() {
 	case "down", "j":
-		m.menuIndex = min(len(items)-1, index+1)
+		m.menuChoice = items[min(len(items)-1, index+1)].action
 	case "up", "k":
-		m.menuIndex = max(0, index-1)
+		m.menuChoice = items[max(0, index-1)].action
 	case "enter":
 		if msg.IsRepeat {
 			return m, nil
 		}
-		switch items[index] {
-		case updateItem:
-			m.beginSelectedUpdate()
-		case pairItem:
-			m.panel = sourcePanel
-			m.err = nil
-			m.sourceInput = newSearch()
-			m.sourceInput.Prompt = "› "
-			m.sourceInput.Placeholder = "owner/repository"
-			width, _ := m.size()
-			m.sourceInput.SetWidth(max(1, min(width-6, 44)))
-			cmd := m.sourceInput.Focus()
-			return m, cmd
-		case detailsItem:
-			m.panel, m.panelScroll = skillPanel, 0
-		}
+		return m.runCommand(items[index].action)
 	}
 	return m, nil
 }
@@ -65,7 +63,7 @@ func (m screen) handleMenu(msg tea.KeyPressMsg) (screen, tea.Cmd) {
 func (m screen) handleSource(msg tea.KeyPressMsg) (screen, tea.Cmd) {
 	switch msg.String() {
 	case "esc":
-		m.panel = menuPanel
+		m.panel = m.sourceReturn
 		m.err = nil
 		return m, nil
 	case "enter":
@@ -103,10 +101,10 @@ func (m screen) popupView() string {
 		}
 	}
 	var contents []string
-	boxWidth := min(width, 26)
+	boxWidth := min(width, 28)
 	if m.panel == sourcePanel {
 		boxWidth = min(width, 52)
-		contents = []string{panelTitle("Link GitHub source"), strings.TrimSpace(m.sourceInput.View())}
+		contents = []string{panelTitle(linkSourceCommand.label), strings.TrimSpace(m.sourceInput.View())}
 		if m.pairing {
 			contents = append(contents, m.activityLine())
 		} else {
@@ -118,10 +116,11 @@ func (m screen) popupView() string {
 		}
 	} else {
 		items := m.menuItems()
+		index := commandIndex(items, m.menuChoice)
 		for i, item := range items {
-			label := "  " + item
-			if i == min(m.menuIndex, len(items)-1) {
-				label = highlighted("› " + item)
+			label := "  " + item.label
+			if i == index {
+				label = highlighted("› " + item.label)
 			}
 			contents = append(contents, label)
 		}
@@ -147,8 +146,15 @@ func (m screen) popupView() string {
 		base := lines[y] + strings.Repeat(" ", width)
 		lines[y] = ansi.Cut(base, 0, x) + line + ansi.Cut(base, x+boxWidth, width)
 	}
-	if !m.busy && top+len(box) < height && m.panel == menuPanel {
-		lines[height-1] = ansi.Truncate("↑/↓ move · Enter pick · Esc back", width, "…")
+	if !m.busy && top+len(box) < height {
+		lines[height-1] = ""
+		if m.panel == menuPanel {
+			controls := "Esc back · ↑/↓ · Enter · ? help"
+			if width >= 51 {
+				controls += " · Ctrl+P commands"
+			}
+			lines[height-1] = ansi.Truncate(controls, width, "…")
+		}
 	}
 	return strings.Join(lines, "\n")
 }

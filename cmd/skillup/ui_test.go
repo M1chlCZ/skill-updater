@@ -311,11 +311,11 @@ func TestEnterOpensActionsAndConfirmsUpdate(t *testing.T) {
 		m = next.(screen)
 		return cmd
 	}
-	if view := m.View().Content; !strings.Contains(view, "Enter actions") {
+	if view := m.View().Content; !strings.Contains(view, "↵ actions") {
 		t.Fatalf("dashboard should advertise Enter: %s", view)
 	}
 	if cmd := press(tea.KeyEnter); cmd != nil || m.confirm || m.applying ||
-		!strings.Contains(m.View().Content, "› Update skill") {
+		!strings.Contains(m.View().Content, "› Update selected skill") {
 		t.Fatalf("first Enter must show the skill's action: %s", m.View().Content)
 	}
 	if cmd := press(tea.KeyEnter); cmd != nil || !m.confirm || m.applying {
@@ -327,7 +327,7 @@ func TestEnterOpensActionsAndConfirmsUpdate(t *testing.T) {
 		}
 	}
 	press(tea.KeyEscape)
-	if m.confirm || !strings.Contains(m.View().Content, "› Update skill") {
+	if m.confirm || !strings.Contains(m.View().Content, "› Update selected skill") {
 		t.Fatal("cancel should return to the skill actions")
 	}
 	press(tea.KeyEscape)
@@ -365,7 +365,7 @@ func TestSkillActionsScrollAndExplainUnavailableUpdate(t *testing.T) {
 	}
 	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	view := m.View().Content
-	if !strings.Contains(view, "Reason  Use skild update") || strings.Contains(view, "› Update skill") {
+	if !strings.Contains(view, "Reason  Use skild update") || strings.Contains(view, "› Update selected skill") {
 		t.Fatalf("managed skill should explain why update is unavailable:\n%s", view)
 	}
 	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnd})
@@ -386,8 +386,11 @@ func TestSkillActionsScrollAndExplainUnavailableUpdate(t *testing.T) {
 
 func TestActionsPaletteSearchUsesSelectedUpdateScope(t *testing.T) {
 	t.Setenv("NO_COLOR", "1")
-	row := &skill{name: "demo", path: "/skills/demo", status: available}
-	var m tea.Model = screen{width: 32, height: 12, rows: []*skill{row}, selected: row, search: newSearch()}
+	row := &skill{name: "demo", path: "/bundle/skills/demo", status: available, checkout: "/bundle"}
+	sibling := &skill{name: "sibling", path: "/bundle/skills/sibling", status: current, checkout: "/bundle"}
+	initial := screen{width: 32, height: 12, rows: []*skill{row, sibling}, selected: row, search: newSearch(), filter: available}
+	initial.search.SetValue("demo")
+	var m tea.Model = initial
 	m, _ = m.Update(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
 	if view := m.View().Content; !strings.Contains(view, "Command palette") {
 		t.Fatalf("Ctrl+P should open the command palette:\n%s", view)
@@ -401,6 +404,19 @@ func TestActionsPaletteSearchUsesSelectedUpdateScope(t *testing.T) {
 	s := m.(screen)
 	if cmd != nil || !s.confirm || s.selection.approved == nil || s.selection.path != row.path {
 		t.Fatal("palette should open the normal selected update confirmation before changing files")
+	}
+	direct, _ := initial.Update(tea.KeyPressMsg{Code: 'u'})
+	if view := m.View().Content; view != direct.View().Content ||
+		!strings.Contains(view, "sibling") || !strings.Contains(view, "y apply") {
+		t.Fatalf("palette should show the same whole checkout as the shortcut:\n%s", view)
+	}
+	m, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if cmd != nil || !m.(screen).confirm {
+		t.Fatal("Enter must not apply to a shared checkout from the palette")
+	}
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	if s := m.(screen); s.confirm || s.selected != row || s.filter != available || s.search.Value() != "demo" {
+		t.Fatal("cancelling the confirmation should preserve the dashboard state")
 	}
 }
 
@@ -445,5 +461,86 @@ func TestFirstCheckSuggestsAnUpdateWithoutStealingSelection(t *testing.T) {
 		if selected := m.(screen).selected; selected == nil || selected.name != want {
 			t.Fatalf("browsed=%t: expected %s, got %+v", browsed, want, selected)
 		}
+	}
+}
+
+func TestContextHelpShowsAvailableActions(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	row := &skill{name: "demo", path: "/skills/demo", status: skipped, manager: "Unknown"}
+	var m tea.Model = screen{width: 105, height: 24, rows: []*skill{row}, selected: row, search: newSearch()}
+	press := func(code rune) {
+		m, _ = m.Update(tea.KeyPressMsg{Code: code})
+	}
+	press('?')
+	view := m.View().Content
+	if !strings.Contains(view, "Check for updates") || strings.Contains(view, "u      Update selected") ||
+		strings.Contains(view, "a      Update all") {
+		t.Fatalf("dashboard help should show only available updates and checks:\n%s", view)
+	}
+	press(tea.KeyEscape)
+	press(tea.KeyEnter)
+	press('?')
+	view = m.View().Content
+	for _, want := range []string{"Keyboard shortcuts", "Choose an action", "Link GitHub source", "View details"} {
+		if !strings.Contains(view, want) {
+			t.Fatalf("row menu help missing %q:\n%s", want, view)
+		}
+	}
+	press(tea.KeyEscape)
+	if view = m.View().Content; !strings.Contains(view, "› Link GitHub source") {
+		t.Fatalf("closing help should return to the row menu:\n%s", view)
+	}
+}
+
+func TestPaletteRowActionsAndReturn(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	row := &skill{name: "demo", path: "/skills/demo", status: skipped, manager: "Unknown"}
+	initial := screen{width: 32, height: 12, rows: []*skill{row}, selected: row, search: newSearch()}
+	initial.search.SetValue("demo")
+	var m tea.Model = initial
+	palette := tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl}
+	enter := tea.KeyPressMsg{Code: tea.KeyEnter}
+	escape := tea.KeyPressMsg{Code: tea.KeyEscape}
+	m, _ = m.Update(enter)
+	m, _ = m.Update(palette)
+	m, _ = m.Update(tea.PasteMsg{Content: "no such action"})
+	if view := m.View().Content; !strings.Contains(view, "No matching actions") {
+		t.Fatalf("palette should report an empty search:\n%s", view)
+	}
+	m, _ = m.Update(escape)
+	if view := m.View().Content; !strings.Contains(view, "› Link GitHub source") {
+		t.Fatalf("cancelling the palette should return to the menu:\n%s", view)
+	}
+	m, _ = m.Update(palette)
+	m, _ = m.Update(tea.PasteMsg{Content: "github source"})
+	m, _ = m.Update(enter)
+	if view := m.View().Content; !strings.Contains(ansi.Strip(view), "owner/repository") {
+		t.Fatalf("the palette should open the same source dialog as the row menu:\n%s", view)
+	}
+	m, _ = m.Update(escape)
+	m, _ = m.Update(escape)
+	if view := m.View().Content; !strings.Contains(view, "/ demo") || !strings.Contains(view, "› demo") {
+		t.Fatalf("returning to the dashboard should keep search and selection:\n%s", view)
+	}
+}
+
+func TestPaletteKeepsHighlightedActionWhenCheckCompletes(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	checking := &skill{name: "demo", path: "/skills/demo", status: checkingStatus}
+	availableRow := *checking
+	availableRow.status = available
+	var m tea.Model = screen{ctx: context.Background(), width: 32, height: 12, busy: true,
+		rows: []*skill{checking}, selected: checking, search: newSearch()}
+	m, _ = m.Update(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
+	if view := m.View().Content; !strings.Contains(view, "› View details") {
+		t.Fatalf("the available row action should be highlighted during the check:\n%s", view)
+	}
+	m, _ = m.Update(scanResult{rows: []*skill{&availableRow}})
+	if view := m.View().Content; !strings.Contains(view, "› View details") {
+		t.Fatalf("finishing a check should not change the highlighted action:\n%s", view)
+	}
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if s := m.(screen); s.panel != skillPanel || s.confirm {
+		t.Fatalf("Enter should still open the detail panel:\n%s", m.View().Content)
 	}
 }

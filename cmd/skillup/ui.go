@@ -29,10 +29,14 @@ type screen struct {
 	search                  textinput.Model
 	filter, notice          string
 	panel, commandReturn    panelMode
+	helpReturn              panelMode
+	sourceReturn            panelMode
 	panelScroll             int
+	helpScroll              int
 	commandSearch           textinput.Model
-	commandIndex            int
-	menuIndex               int
+	commandChoice           commandAction
+	resumeSearch            bool
+	menuChoice              commandAction
 	sourceInput             textinput.Model
 	pairing                 bool
 }
@@ -150,9 +154,13 @@ func (m *screen) setRows(rows []*skill) {
 	}
 	m.rows = rows
 	m.keepSelection()
-	if (m.panel == skillPanel || m.panel == menuPanel || m.panel == sourcePanel) && (m.selected == nil || selected == nil ||
-		m.selected.path != selected.path || m.selected.name != selected.name) {
-		m.panel = dashboardPanel
+	if m.selected == nil || selected == nil || m.selected.path != selected.path || m.selected.name != selected.name {
+		for _, panel := range []*panelMode{&m.panel, &m.helpReturn, &m.commandReturn} {
+			switch *panel {
+			case skillPanel, menuPanel, sourcePanel:
+				*panel = dashboardPanel
+			}
+		}
 	}
 }
 
@@ -217,6 +225,7 @@ func (m screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width, m.height = msg.Width, msg.Height
 		resizeInput(&m.search, max(1, m.width-3))
 		resizeInput(&m.commandSearch, max(1, min(m.width, panelMaxWidth)-3))
+		resizeInput(&m.sourceInput, max(1, min(m.width-6, 44)))
 		if m.panel == skillPanel || m.panel == helpPanel {
 			view := m.panelViewport()
 			m.panelScroll = view.YOffset()
@@ -288,8 +297,7 @@ func (m screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if key == "ctrl+p" {
 			if m.panel == commandPanel {
-				m.panel = m.commandReturn
-				return m, nil
+				return m.closeCommands()
 			}
 			return m.openCommands()
 		}
@@ -337,12 +345,12 @@ func (m screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.autoSelect = false
 				m.keepSelection()
 				if m.selected != nil {
-					m.panel, m.menuIndex = menuPanel, 0
+					m.panel, m.menuChoice = menuPanel, firstCommand(m.menuItems())
 				}
 			}
-		case "?":
-			m.panel, m.panelScroll = helpPanel, 0
-		case "/":
+		case helpCommand.key:
+			m.openHelp()
+		case searchCommand.key:
 			return m.focusSearch()
 		case "f":
 			m.autoSelect = false
@@ -355,14 +363,12 @@ func (m screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.filter = ""
 			}
 			m.keepSelection()
-		case "r":
-			if !m.busy {
-				return m.start(false)
-			}
-		case "u":
-			m.beginSelectedUpdate()
-		case "a":
-			m.beginAllUpdates()
+		case refreshCommand.key:
+			return m.runCommand(commandRefresh)
+		case selectedUpdateCommand.key:
+			return m.runCommand(commandSelected)
+		case allUpdatesCommand.key:
+			return m.runCommand(commandAll)
 		}
 	default:
 		if m.panel == sourcePanel && !m.pairing {

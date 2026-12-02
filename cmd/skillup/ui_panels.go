@@ -27,17 +27,34 @@ const (
 type commandAction int
 
 const (
-	commandSelected commandAction = iota
+	commandNone commandAction = iota
+	commandSelected
 	commandRefresh
 	commandAll
 	commandSearch
 	commandHelp
+	commandDetails
+	commandLinkSource
 )
 
 type panelCommand struct {
 	action commandAction
 	label  string
 	key    string
+}
+
+var (
+	selectedUpdateCommand = panelCommand{commandSelected, "Update selected skill", "u"}
+	refreshCommand        = panelCommand{commandRefresh, "Check for updates", "r"}
+	allUpdatesCommand     = panelCommand{commandAll, "Update all available skills", "a"}
+	searchCommand         = panelCommand{commandSearch, "Search skills", "/"}
+	helpCommand           = panelCommand{commandHelp, "Show keyboard shortcuts", "?"}
+	detailsCommand        = panelCommand{commandDetails, "View details", ""}
+	linkSourceCommand     = panelCommand{commandLinkSource, "Link GitHub source", ""}
+)
+
+func (m screen) canUpdateAll() bool {
+	return !m.busy && slices.ContainsFunc(m.rows, func(row *skill) bool { return row.status == available })
 }
 
 func (m screen) canUpdateSelected() bool {
@@ -54,7 +71,7 @@ func (m *screen) beginSelectedUpdate() {
 }
 
 func (m *screen) beginAllUpdates() {
-	if !m.busy && slices.ContainsFunc(m.rows, func(row *skill) bool { return row.status == available }) {
+	if m.canUpdateAll() {
 		m.confirm, m.confirmOffset = true, 0
 	}
 }
@@ -73,34 +90,65 @@ func resizeInput(input *textinput.Model, width int) {
 }
 
 func (m screen) openCommands() (screen, tea.Cmd) {
+	m.resumeSearch = m.search.Focused()
 	m.search.Blur()
-	m.panel, m.commandReturn, m.commandIndex = commandPanel, m.panel, 0
+	m.panel, m.commandReturn = commandPanel, m.panel
 	m.autoSelect = false
 	m.commandSearch = newSearch()
 	m.commandSearch.Prompt = "› "
 	m.commandSearch.Placeholder = "Type to filter actions"
+	m.commandChoice = firstCommand(m.commands())
 	width, _ := m.size()
 	resizeInput(&m.commandSearch, max(1, min(width, panelMaxWidth)-3))
 	cmd := m.commandSearch.Focus()
 	return m, cmd
 }
 
-func (m screen) commands() []panelCommand {
+func (m screen) closeCommands() (screen, tea.Cmd) {
+	m.panel = m.commandReturn
+	if m.resumeSearch {
+		return m.focusSearch()
+	}
+	return m, nil
+}
+
+func (m screen) updateCommands() []panelCommand {
 	var commands []panelCommand
 	if m.canUpdateSelected() {
-		commands = append(commands, panelCommand{commandSelected, "Update selected skill", "u"})
+		commands = append(commands, selectedUpdateCommand)
+	}
+	if m.canUpdateAll() {
+		commands = append(commands, allUpdatesCommand)
 	}
 	if !m.busy {
-		commands = append(commands, panelCommand{commandRefresh, "Check for updates", "r"})
-		if slices.ContainsFunc(m.rows, func(row *skill) bool { return row.status == available }) {
-			commands = append(commands, panelCommand{commandAll, "Update all available skills", "a"})
+		commands = append(commands, refreshCommand)
+	}
+	return commands
+}
+
+func (m screen) commands() []panelCommand {
+	commands := m.updateCommands()
+	for _, action := range m.menuItems() {
+		if action.action != commandSelected {
+			commands = append(commands, action)
 		}
 	}
-	commands = append(commands, panelCommand{commandSearch, "Search skills", "/"}, panelCommand{commandHelp, "Show keyboard shortcuts", "?"})
+	commands = append(commands, searchCommand, helpCommand)
 	query := strings.ToLower(strings.TrimSpace(m.commandSearch.Value()))
 	return slices.DeleteFunc(commands, func(command panelCommand) bool {
 		return !strings.Contains(strings.ToLower(command.label), query)
 	})
+}
+
+func firstCommand(commands []panelCommand) commandAction {
+	if len(commands) == 0 {
+		return commandNone
+	}
+	return commands[0].action
+}
+
+func commandIndex(commands []panelCommand, choice commandAction) int {
+	return max(0, slices.IndexFunc(commands, func(command panelCommand) bool { return command.action == choice }))
 }
 
 func (m screen) editCommands(msg tea.Msg) (screen, tea.Cmd) {
@@ -108,19 +156,25 @@ func (m screen) editCommands(msg tea.Msg) (screen, tea.Cmd) {
 	var cmd tea.Cmd
 	m.commandSearch, cmd = m.commandSearch.Update(msg)
 	if m.commandSearch.Value() != before {
-		m.commandIndex = 0
+		m.commandChoice = firstCommand(m.commands())
 	}
 	return m, cmd
 }
 
 func (m screen) handlePanel(msg tea.KeyPressMsg) (screen, tea.Cmd) {
 	key := msg.String()
-	if key == "esc" || m.panel == helpPanel && key == "?" {
+	if key == "esc" || m.panel == helpPanel && key == helpCommand.key {
 		if m.panel == commandPanel {
-			m.panel = m.commandReturn
+			return m.closeCommands()
+		} else if m.panel == helpPanel {
+			m.panel, m.panelScroll = m.helpReturn, m.helpScroll
 		} else {
 			m.panel = dashboardPanel
 		}
+		return m, nil
+	}
+	if key == helpCommand.key && m.panel != commandPanel {
+		m.openHelp()
 		return m, nil
 	}
 	if m.panel == menuPanel {
@@ -128,14 +182,20 @@ func (m screen) handlePanel(msg tea.KeyPressMsg) (screen, tea.Cmd) {
 	}
 	if m.panel == commandPanel {
 		commands := m.commands()
-		index := min(m.commandIndex, max(0, len(commands)-1))
+		index := commandIndex(commands, m.commandChoice)
 		switch key {
-		case "up":
-			m.commandIndex = max(0, index-1)
-		case "down":
-			m.commandIndex = min(index+1, max(0, len(commands)-1))
+		case "up", "down":
+			if len(commands) > 0 {
+				delta := 1
+				if key == "up" {
+					delta = -1
+				}
+				index = min(len(commands)-1, max(0, index+delta))
+				m.commandChoice = commands[index].action
+			}
 		case "enter":
 			if len(commands) > 0 && !msg.IsRepeat {
+				m.panel = m.commandReturn
 				return m.runCommand(commands[index].action)
 			}
 		default:
@@ -144,8 +204,7 @@ func (m screen) handlePanel(msg tea.KeyPressMsg) (screen, tea.Cmd) {
 		return m, nil
 	}
 	if m.panel == skillPanel && key == "enter" && !msg.IsRepeat {
-		m.beginSelectedUpdate()
-		return m, nil
+		return m.runCommand(commandSelected)
 	}
 	view := m.panelViewport()
 	switch key {
@@ -162,19 +221,31 @@ func (m screen) handlePanel(msg tea.KeyPressMsg) (screen, tea.Cmd) {
 	return m, nil
 }
 
+func (m *screen) openHelp() {
+	if m.panel != helpPanel {
+		m.helpReturn, m.helpScroll = m.panel, m.panelScroll
+		m.panel, m.panelScroll = helpPanel, 0
+	}
+}
+
 func (m screen) runCommand(action commandAction) (screen, tea.Cmd) {
-	m.panel = dashboardPanel
 	switch action {
 	case commandSelected:
 		m.beginSelectedUpdate()
 	case commandRefresh:
-		return m.start(false)
+		if !m.busy {
+			return m.start(false)
+		}
 	case commandAll:
 		m.beginAllUpdates()
 	case commandSearch:
 		return m.focusSearch()
 	case commandHelp:
-		m.panel, m.panelScroll = helpPanel, 0
+		m.openHelp()
+	case commandDetails:
+		m.panel, m.panelScroll = skillPanel, 0
+	case commandLinkSource:
+		return m.openSource()
 	}
 	return m, nil
 }
@@ -283,6 +354,33 @@ func updateNotice(rows []*skill) string {
 	}
 }
 
+func (m screen) helpLines() []string {
+	switch m.helpReturn {
+	case menuPanel:
+		lines := []string{"↑/↓ or j/k  Choose an action", "Enter       Run highlighted action"}
+		for _, action := range m.menuItems() {
+			lines = append(lines, "  "+action.label)
+		}
+		return append(lines, "Ctrl+P      Open command palette", "q           Quit")
+	case skillPanel:
+		lines := []string{"↑/↓ or PgUp/PgDn  Scroll details", "Home/End          First/last line"}
+		if m.canUpdateSelected() {
+			lines = append(lines, "Enter  "+selectedUpdateCommand.label)
+		}
+		return append(lines, "Ctrl+P Open command palette", "q      Quit")
+	default:
+		lines := []string{"Ctrl+P Open command palette", "q      Quit"}
+		if m.selected != nil {
+			lines = append(lines, "↑/↓    Move between skills", "Enter  Open selected skill actions")
+		}
+		for _, action := range m.updateCommands() {
+			lines = append(lines, action.key+"      "+action.label)
+		}
+		return append(lines, searchCommand.key+"      "+searchCommand.label+" by name or location",
+			"f      Cycle status filter", "Esc    Clear search, then filter")
+	}
+}
+
 func (m screen) panelViewport() viewport.Model {
 	width, height := m.size()
 	width = min(width, panelMaxWidth)
@@ -290,13 +388,7 @@ func (m screen) panelViewport() viewport.Model {
 	header := 3
 	if m.panel == helpPanel {
 		header = 2
-		lines = []string{
-			"Browse skills", "↑/↓    Move between skills", "Enter  Open actions and details", "/      Search by name or location",
-			"f      Switch the status filter", "Esc    Clear the search or filter",
-			"", "Updates", "u      Review the selected update", "a      Review all available updates",
-			"r      Check for updates again", "", "Navigation", "Ctrl+P Open the command palette",
-			"?      Show keyboard shortcuts", "Esc    Go back or cancel", "q      Quit",
-		}
+		lines = m.helpLines()
 	} else if m.selected != nil {
 		lines = skillDetails(m.selected, "")
 	}
@@ -318,13 +410,16 @@ func (m screen) detailsView() string {
 	title := "Keyboard shortcuts"
 	var header []string
 	controls := "Esc back · ↑/↓ scroll"
+	if m.panel == helpPanel && width >= 32 {
+		controls = "? or Esc back · ↑/↓ scroll"
+	}
 	if m.panel == skillPanel && m.selected != nil {
 		title = printable(m.selected.name)
 		header = append(header, statusBadge(m.selected.status, width < 25))
 		if m.canUpdateSelected() {
 			switch {
-			case width >= 45:
-				controls = "Enter Update skill · Esc back · ↑/↓ scroll"
+			case width >= 55:
+				controls = "Enter " + selectedUpdateCommand.label + " · Esc back · ↑/↓ scroll"
 			case width >= 30:
 				controls = "Enter Update skill · Esc back"
 			case width >= 19:
@@ -333,11 +428,14 @@ func (m screen) detailsView() string {
 				controls = "Esc back"
 			}
 		}
+		if width >= 55 && ansi.StringWidth(controls+" · ? help") <= width {
+			controls += " · ? help"
+		}
 	}
 	lines := append([]string{panelTitle(title)}, header...)
 	cue := accent(controls)
 	if m.canUpdateSelected() && m.panel == skillPanel && width >= 30 {
-		cue = highlighted("Enter") + accent(" Update skill") + strings.TrimPrefix(controls, "Enter Update skill")
+		cue = highlighted("Enter") + accent(strings.TrimPrefix(controls, "Enter"))
 	}
 	lines = append(lines, cue)
 	if m.busy {
@@ -356,9 +454,9 @@ func (m screen) commandsView() string {
 	}
 	innerWidth := min(width, panelMaxWidth)
 	lines := []string{panelTitle("Command palette"), strings.TrimRight(m.commandSearch.View(), " ")}
-	footer := "↑/↓ choose · Enter · Esc back"
-	if width < 30 {
-		footer = "↵ choose · Esc back"
+	footer := "↑/↓ · Enter run · Esc back"
+	if width < 27 {
+		footer = "↵ run · Esc back"
 	}
 	lines = append(lines, muted(footer))
 	if m.busy {
@@ -368,7 +466,7 @@ func (m screen) commandsView() string {
 	if len(commands) == 0 {
 		lines = append(lines, "No matching actions")
 	}
-	index := min(m.commandIndex, max(0, len(commands)-1))
+	index := commandIndex(commands, m.commandChoice)
 	space := max(0, height-len(lines))
 	start := max(0, index-space+1)
 	for i := start; i < min(len(commands), start+space); i++ {
@@ -377,7 +475,11 @@ func (m screen) commandsView() string {
 		if i == index {
 			cursor = "› "
 		}
-		line := spaced(cursor+command.label, command.key, innerWidth)
+		key := ""
+		if m.commandReturn == dashboardPanel {
+			key = command.key
+		}
+		line := spaced(cursor+command.label, key, innerWidth)
 		if i == index {
 			line = highlighted(line)
 		}
