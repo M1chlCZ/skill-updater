@@ -21,7 +21,7 @@ skillup
 You can also build it with Go 1.25 or newer. Keep Git on your PATH.
 
 ```sh
-go install github.com/M1chlCZ/skill-updater/cmd/skillup@v0.8.0
+go install github.com/M1chlCZ/skill-updater/cmd/skillup@v0.9.0
 skillup
 ```
 
@@ -61,9 +61,12 @@ menu offer actions when they are available. An update opens the same
 confirmation from any entry point. The all-skills action includes updates
 hidden by search or filters.
 
-The skill panel shows the manager, skip reason, source, revision, and install
-paths. Scroll with **↑/↓**, **Page Up**, or **Page Down**. Wide terminals also
-show a preview next to the list. Text output shows the manager as well.
+The skill panel shows the status, manager, skip reason, source, full revision
+IDs, and install paths when available. It also shows the repository path
+recorded by GitHub CLI. Scroll with **↑/↓**, **Page Up**, or **Page Down**,
+or jump with **Home** and **End**. Press **Esc** to return to the same skill
+with your search and status filter intact. Wide terminals show a compact
+preview next to the list.
 
 The dashboard lists local skills while it checks their sources. You can
 browse, search, or quit during the check. The status filter keeps rows

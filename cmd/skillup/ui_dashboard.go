@@ -222,7 +222,7 @@ func (m screen) dashboardBody(rows []*skill, width, room int) []string {
 
 	selected := max(0, slices.Index(rows, m.selected))
 	row := rows[selected]
-	details := skillDetails(row, m.cfg.home)
+	details := skillDetails(row, m.cfg.home, false)
 	if width >= 80 {
 		listWidth := (width - 3) / 2
 		list := skillList(rows, selected, listWidth, room)
@@ -259,7 +259,7 @@ func (m screen) dashboardBody(rows []*skill, width, room int) []string {
 	return lines
 }
 
-func skillDetails(row *skill, home string) []string {
+func skillDetails(row *skill, home string, full bool) []string {
 	displayPath := func(value string) string {
 		if home != "" {
 			if rel, ok := strings.CutPrefix(value, home+string(filepath.Separator)); ok {
@@ -282,7 +282,17 @@ func skillDetails(row *skill, home string) []string {
 	if row.source != "" {
 		lines = append(lines, "Source  "+displayPath(row.source))
 	}
-	if row.current != "" {
+	if full && row.githubPath != "" {
+		lines = append(lines, "Source path  "+row.githubPath)
+	}
+	if full {
+		if row.current != "" {
+			lines = append(lines, "Installed revision  "+row.current)
+		}
+		if row.latest != "" && row.latest != row.current {
+			lines = append(lines, "Upstream revision  "+row.latest)
+		}
+	} else if row.current != "" {
 		revisions := short(row.current)
 		if row.latest != "" && row.latest != row.current {
 			revisions += " → " + short(row.latest)

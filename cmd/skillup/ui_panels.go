@@ -390,7 +390,7 @@ func (m screen) panelViewport() viewport.Model {
 		header = 2
 		lines = m.helpLines()
 	} else if m.selected != nil {
-		lines = skillDetails(m.selected, "")
+		lines = skillDetails(m.selected, "", true)
 	}
 	if m.busy {
 		header++
@@ -420,8 +420,8 @@ func (m screen) detailsView() string {
 			switch {
 			case width >= 55:
 				controls = "Enter " + selectedUpdateCommand.label + " · Esc back · ↑/↓ scroll"
-			case width >= 30:
-				controls = "Enter Update skill · Esc back"
+			case width >= 32:
+				controls = "↵ update · Esc back · ↑/↓ scroll"
 			case width >= 19:
 				controls = "↵ update · Esc back"
 			default:
@@ -434,7 +434,7 @@ func (m screen) detailsView() string {
 	}
 	lines := append([]string{panelTitle(title)}, header...)
 	cue := accent(controls)
-	if m.canUpdateSelected() && m.panel == skillPanel && width >= 30 {
+	if strings.HasPrefix(controls, "Enter ") {
 		cue = highlighted("Enter") + accent(strings.TrimPrefix(controls, "Enter"))
 	}
 	lines = append(lines, cue)

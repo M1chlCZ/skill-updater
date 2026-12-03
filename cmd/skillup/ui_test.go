@@ -544,3 +544,92 @@ func TestPaletteKeepsHighlightedActionWhenCheckCompletes(t *testing.T) {
 		t.Fatalf("Enter should still open the detail panel:\n%s", m.View().Content)
 	}
 }
+
+func TestSkillDetailsAcrossResize(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	row := &skill{
+		name: "demo-release", path: "/installed/demo-release", status: modified,
+		manager: "GitHub CLI", detail: "Local edits stay in place",
+		source:     "https://github.com/example/team",
+		githubPath: "skills/nested/demo-release",
+		current:    "0123456789abcdef0123456789abcdef01234567",
+		latest:     "fedcba9876543210fedcba9876543210fedcba98",
+		locations: []location{
+			{"Codex", "/example/long/path/to/codex/demo-release"},
+			{"Agents", "/example/long/path/to/agents/demo-release"},
+			{"Claude", "/example/long/path/to/claude/demo-release"},
+		},
+	}
+	other := &skill{name: "demo-layout", path: "/elsewhere", status: modified}
+	initial := screen{width: 105, height: 17, rows: []*skill{other, row}, selected: row,
+		search: newSearch(), filter: modified}
+	initial.search.SetValue("demo")
+	var m tea.Model = initial
+	if view := m.View().Content; !strings.Contains(view, "│") || !strings.Contains(view, "Manager  GitHub CLI") {
+		t.Fatalf("wide dashboard lost the selection preview:\n%s", view)
+	}
+	for _, msg := range []tea.Msg{
+		tea.KeyPressMsg{Code: tea.KeyEnter},
+		tea.KeyPressMsg{Code: tea.KeyEnter},
+		tea.WindowSizeMsg{Width: 32, Height: 12},
+	} {
+		m, _ = m.Update(msg)
+	}
+	var content strings.Builder
+	for range 30 {
+		view := m.View().Content
+		lines := strings.Split(view, "\n")
+		if len(lines) > 12 || !strings.Contains(view, "Esc back") {
+			t.Fatalf("narrow detail must fit and keep its exit visible:\n%s", view)
+		}
+		for _, line := range lines {
+			if ansi.StringWidth(line) > 32 || strings.Contains(line, "\x1b") {
+				t.Fatalf("narrow detail overflows or uses color: %q", line)
+			}
+		}
+		// Record the first body line before each scroll to recover wrapped values
+		// in order. At the bottom the viewport stops moving.
+		content.WriteString(strings.TrimSpace(lines[3]))
+		before := m
+		m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+		if after := m.View().Content; after == before.View().Content {
+			for _, line := range lines[4:] {
+				content.WriteString(strings.TrimSpace(line))
+			}
+			break
+		}
+	}
+	normalized := strings.Join(strings.Fields(content.String()), "")
+	for _, want := range []string{
+		"Manager  GitHub CLI", "Reason  Local edits stay in place",
+		"https://github.com/example/team", "skills/nested/demo-release", row.current, row.latest,
+		"/example/long/path/to/codex/demo-release",
+		"/example/long/path/to/agents/demo-release",
+		"/example/long/path/to/claude/demo-release",
+	} {
+		if !strings.Contains(normalized, strings.Join(strings.Fields(want), "")) {
+			t.Errorf("scrolling at 32 × 12 did not expose %q:\n%s", want, content.String())
+		}
+	}
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 105, Height: 17})
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	if view := m.View().Content; !strings.Contains(view, "› demo-release") || !strings.Contains(view, "/ demo") ||
+		!strings.Contains(view, "[Local changes]") || !strings.Contains(view, "│") {
+		t.Fatalf("Escape after resizing lost the dashboard selection, search, or filter:\n%s", view)
+	}
+}
+
+func TestNarrowUpdatableDetailsShowScrollAndUpdateKeys(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	row := &skill{name: "demo", status: available}
+	var m tea.Model = screen{width: 32, height: 12, selected: row, rows: []*skill{row}, search: newSearch()}
+	for _, key := range []rune{tea.KeyEnter, tea.KeyDown, tea.KeyEnter} {
+		m, _ = m.Update(tea.KeyPressMsg{Code: key})
+	}
+	view := m.View().Content
+	for _, want := range []string{"↑ Update available", "↵ update", "Esc back", "↑/↓ scroll"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("missing %q in narrow detail:\n%s", want, view)
+		}
+	}
+}
