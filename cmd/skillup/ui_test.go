@@ -633,3 +633,101 @@ func TestNarrowUpdatableDetailsShowScrollAndUpdateKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestLocalSkillPreviewAcrossResize(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	dir := t.TempDir()
+	file := filepath.Join(dir, "SKILL.md")
+	body := "# Příručka 世界\n\n**Důležitý text** pro dlouhý řádek, který musí zůstat celý čitelný.\n\n" +
+		strings.Repeat("Část dokumentace.\n\n", 35) + "## Konec návodu\n"
+	if err := os.WriteFile(file, []byte(body), 0400); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.Stat(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := &skill{name: "demo", path: dir, manager: "GitHub CLI", status: modified, detail: "Locally edited",
+		locations: []location{{"Codex", dir}}}
+	initial := screen{width: 105, height: 17, rows: []*skill{row}, selected: row, search: newSearch(), filter: modified}
+	initial.search.SetValue("demo")
+	var m tea.Model = initial
+	press := func(key rune) { m, _ = m.Update(tea.KeyPressMsg{Code: key}) }
+	press(tea.KeyEnter)
+	press(tea.KeyEnter)
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 32, Height: 12})
+	if view := m.View().Content; !strings.Contains(view, "v View SKILL.md") {
+		t.Fatalf("no preview key in skill details:\n%s", view)
+	}
+	press('?')
+	if view := m.View().Content; !strings.Contains(view, "View SKILL.md") {
+		t.Fatalf("no preview key in detail help:\n%s", view)
+	}
+	press(tea.KeyEscape)
+	press(tea.KeyEnd)
+	details := m.View().Content
+	press('v')
+	view := m.View().Content
+	for _, want := range []string{"SKILL.md", "Příručka 世界", "Důležitý text", "Esc back"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("preview missing %q:\n%s", want, view)
+		}
+	}
+	if strings.Contains(view, "**Důležitý text**") || strings.Contains(view, "\x1b") {
+		t.Fatalf("expected rendered Markdown without color:\n%s", view)
+	}
+	for _, line := range strings.Split(view, "\n") {
+		if ansi.StringWidth(line) > 32 {
+			t.Errorf("preview overflows narrow terminal: %q", line)
+		}
+	}
+	press(tea.KeyPgDown)
+	if m.View().Content == view {
+		t.Fatal("Page Down did not scroll the preview")
+	}
+	press(tea.KeyEnd)
+	if view := m.View().Content; !strings.Contains(view, "Konec návodu") {
+		t.Fatalf("cannot reach the end of the preview:\n%s", view)
+	}
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 105, Height: 17})
+	press(tea.KeyHome)
+	if view := m.View().Content; !strings.Contains(view, "který musí zůstat celý čitelný.") {
+		t.Fatalf("preview did not reflow to the wider terminal:\n%s", view)
+	}
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 32, Height: 12})
+	press(tea.KeyEscape)
+	if view := m.View().Content; view != details {
+		t.Fatalf("Escape did not restore the skill detail and its position:\n%s", view)
+	}
+	press(tea.KeyEscape)
+	if view := m.View().Content; !strings.Contains(view, "› demo") || !strings.Contains(view, "/ demo") ||
+		!strings.Contains(view, "[Local changes]") {
+		t.Fatalf("Escape lost the selected skill, search, or filter:\n%s", view)
+	}
+	got, err := os.ReadFile(file)
+	if err != nil || string(got) != body {
+		t.Fatalf("installed SKILL.md changed: %q, %v", got, err)
+	}
+	after, err := os.Stat(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.Mode() != before.Mode() || !after.ModTime().Equal(before.ModTime()) {
+		t.Fatal("preview changed the installed file's mode or modification time")
+	}
+}
+
+func TestMissingLocalSkillPreviewReturnsToDetails(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	row := &skill{name: "missing", path: t.TempDir(), manager: "GitHub CLI", status: skipped}
+	var m tea.Model = screen{width: 32, height: 12, selected: row, panel: skillPanel}
+	m, _ = m.Update(tea.KeyPressMsg{Code: 'v'})
+	view := m.View().Content
+	if !strings.Contains(view, "Could not read SKILL.md") || !strings.Contains(view, "File not found.") || !strings.Contains(view, "Esc back") {
+		t.Fatalf("missing file did not show an error and return key:\n%s", view)
+	}
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	if view := m.View().Content; !strings.Contains(view, "Manager  GitHub CLI") {
+		t.Fatalf("Escape from the error did not restore skill detail:\n%s", view)
+	}
+}

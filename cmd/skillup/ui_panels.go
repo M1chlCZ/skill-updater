@@ -21,6 +21,7 @@ const (
 	helpPanel
 	menuPanel
 	sourcePanel
+	previewPanel
 	panelMaxWidth = 74
 )
 
@@ -78,6 +79,7 @@ func (m *screen) beginAllUpdates() {
 
 func (m screen) focusSearch() (screen, tea.Cmd) {
 	m.panel, m.autoSelect = dashboardPanel, false
+	m.preview = skillPreview{}
 	cmd := m.search.Focus()
 	return m, cmd
 }
@@ -168,6 +170,11 @@ func (m screen) handlePanel(msg tea.KeyPressMsg) (screen, tea.Cmd) {
 			return m.closeCommands()
 		} else if m.panel == helpPanel {
 			m.panel, m.panelScroll = m.helpReturn, m.helpScroll
+		} else if m.panel == previewPanel {
+			m.panel, m.panelScroll = skillPanel, m.preview.detailScroll
+			m.preview = skillPreview{}
+			view := m.panelViewport()
+			m.panelScroll = view.YOffset()
 		} else {
 			m.panel = dashboardPanel
 		}
@@ -203,8 +210,16 @@ func (m screen) handlePanel(msg tea.KeyPressMsg) (screen, tea.Cmd) {
 		}
 		return m, nil
 	}
-	if m.panel == skillPanel && key == "enter" && !msg.IsRepeat {
-		return m.runCommand(commandSelected)
+	if m.panel == skillPanel && !msg.IsRepeat {
+		switch key {
+		case "enter":
+			return m.runCommand(commandSelected)
+		case previewKey:
+			if m.hasLocalPreview() {
+				m.openLocalPreview()
+			}
+			return m, nil
+		}
 	}
 	view := m.panelViewport()
 	switch key {
@@ -243,6 +258,7 @@ func (m screen) runCommand(action commandAction) (screen, tea.Cmd) {
 	case commandHelp:
 		m.openHelp()
 	case commandDetails:
+		m.preview = skillPreview{}
 		m.panel, m.panelScroll = skillPanel, 0
 	case commandLinkSource:
 		return m.openSource()
@@ -362,8 +378,13 @@ func (m screen) helpLines() []string {
 			lines = append(lines, "  "+action.label)
 		}
 		return append(lines, "Ctrl+P      Open command palette", "q           Quit")
+	case previewPanel:
+		return []string{"↑/↓ or PgUp/PgDn  Scroll SKILL.md", "Home/End          First/last line", "Esc  Return to skill details", "Ctrl+P Open command palette", "q      Quit"}
 	case skillPanel:
 		lines := []string{"↑/↓ or PgUp/PgDn  Scroll details", "Home/End          First/last line"}
+		if m.hasLocalPreview() {
+			lines = append(lines, previewHint)
+		}
 		if m.canUpdateSelected() {
 			lines = append(lines, "Enter  "+selectedUpdateCommand.label)
 		}
@@ -385,18 +406,28 @@ func (m screen) panelViewport() viewport.Model {
 	width, height := m.size()
 	width = min(width, panelMaxWidth)
 	var lines []string
-	header := 3
-	if m.panel == helpPanel {
-		header = 2
+	header := 2
+	switch m.panel {
+	case helpPanel:
 		lines = m.helpLines()
-	} else if m.selected != nil {
-		lines = skillDetails(m.selected, "", true)
+	case skillPanel:
+		header++ // Status badge.
+		if m.previewHintVisible() {
+			header++
+		}
+		if m.selected != nil {
+			lines = skillDetails(m.selected, "", true)
+		}
 	}
 	if m.busy {
 		header++
 	}
 	view := viewport.New(viewport.WithWidth(width), viewport.WithHeight(max(0, height-header)))
-	view.SetContentLines(wrapLines(lines, width))
+	if m.panel == previewPanel {
+		view.SetContent(ansi.Hardwrap(m.preview.content, max(1, width), true))
+	} else {
+		view.SetContentLines(wrapLines(lines, width))
+	}
 	view.SetYOffset(m.panelScroll)
 	return view
 }
@@ -412,6 +443,9 @@ func (m screen) detailsView() string {
 	controls := "Esc back · ↑/↓ scroll"
 	if m.panel == helpPanel && width >= 32 {
 		controls = "? or Esc back · ↑/↓ scroll"
+	}
+	if m.panel == previewPanel && m.selected != nil {
+		title = "SKILL.md · " + printable(m.selected.name)
 	}
 	if m.panel == skillPanel && m.selected != nil {
 		title = printable(m.selected.name)
@@ -443,6 +477,9 @@ func (m screen) detailsView() string {
 	}
 	if view.Height() > 0 {
 		lines = append(lines, strings.Split(view.View(), "\n")...)
+	}
+	if m.previewHintVisible() {
+		lines = append(lines, accent(previewHint))
 	}
 	return centeredPanel(lines, width, height)
 }

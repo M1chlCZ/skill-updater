@@ -1,7 +1,7 @@
 # skillup
 
 [![Release](https://img.shields.io/github/v/release/M1chlCZ/skill-updater?color=56d4dd)](https://github.com/M1chlCZ/skill-updater/releases)
-[![Go](https://img.shields.io/badge/Go-1.25%2B-00ADD8?logo=go&logoColor=white)](go.mod)
+[![Go](https://img.shields.io/badge/Go-1.25.8%2B-00ADD8?logo=go&logoColor=white)](go.mod)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 Run `skillup` to see which AI agent skills you have, where they live, and
@@ -18,10 +18,10 @@ brew install m1chlcz/tap/skillup
 skillup
 ```
 
-You can also build it with Go 1.25 or newer. Keep Git on your PATH.
+You can also build it with Go 1.25.8 or newer. Keep Git on your PATH.
 
 ```sh
-go install github.com/M1chlCZ/skill-updater/cmd/skillup@v0.9.0
+go install github.com/M1chlCZ/skill-updater/cmd/skillup@v0.10.0
 skillup
 ```
 
@@ -67,6 +67,10 @@ recorded by GitHub CLI. Scroll with **↑/↓**, **Page Up**, or **Page Down**,
 or jump with **Home** and **End**. Press **Esc** to return to the same skill
 with your search and status filter intact. Wide terminals show a compact
 preview next to the list.
+
+In the full skill detail, press **v** to read the installed `SKILL.md`. The
+Markdown preview follows the terminal width and uses the same scroll keys.
+**Esc** returns to the detail. The preview also works with `NO_COLOR`.
 
 The dashboard lists local skills while it checks their sources. You can
 browse, search, or quit during the check. The status filter keeps rows
@@ -145,8 +149,8 @@ the source and version. [Agent Skills specification](https://agentskills.io/spec
 
 ## Development
 
-The dashboard uses Lip Gloss for its layout and
-Bubbles for search input and the loading animation during checks and updates.
+The dashboard uses Lip Gloss for layout, Bubbles for input and scrolling,
+and Glamour for the Markdown preview.
 
 GitHub Actions runs the same checks on macOS and Linux for every branch push
 and pull request. To reproduce them, run these commands from the repository root.

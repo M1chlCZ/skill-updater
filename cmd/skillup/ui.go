@@ -33,6 +33,7 @@ type screen struct {
 	sourceReturn            panelMode
 	panelScroll             int
 	helpScroll              int
+	preview                 skillPreview
 	commandSearch           textinput.Model
 	commandChoice           commandAction
 	resumeSearch            bool
@@ -155,9 +156,10 @@ func (m *screen) setRows(rows []*skill) {
 	m.rows = rows
 	m.keepSelection()
 	if m.selected == nil || selected == nil || m.selected.path != selected.path || m.selected.name != selected.name {
+		m.preview = skillPreview{}
 		for _, panel := range []*panelMode{&m.panel, &m.helpReturn, &m.commandReturn} {
 			switch *panel {
-			case skillPanel, menuPanel, sourcePanel:
+			case skillPanel, menuPanel, sourcePanel, previewPanel:
 				*panel = dashboardPanel
 			}
 		}
@@ -177,6 +179,7 @@ func (m screen) editSearch(msg tea.Msg) (screen, tea.Cmd) {
 func (m screen) start(apply bool) (screen, tea.Cmd) {
 	m.busy, m.applying, m.checking, m.err = true, apply, false, nil
 	m.panel, m.notice = dashboardPanel, ""
+	m.preview = skillPreview{}
 	m.activity = newActivity()
 	return m, tea.Batch(m.activity.Tick, m.load(apply))
 }
@@ -226,7 +229,10 @@ func (m screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		resizeInput(&m.search, max(1, m.width-3))
 		resizeInput(&m.commandSearch, max(1, min(m.width, panelMaxWidth)-3))
 		resizeInput(&m.sourceInput, max(1, min(m.width-6, 44)))
-		if m.panel == skillPanel || m.panel == helpPanel {
+		if m.preview.loaded && min(m.width, panelMaxWidth) != m.preview.width {
+			m.preview.render(min(m.width, panelMaxWidth))
+		}
+		if m.panel == skillPanel || m.panel == helpPanel || m.panel == previewPanel {
 			view := m.panelViewport()
 			m.panelScroll = view.YOffset()
 		}
