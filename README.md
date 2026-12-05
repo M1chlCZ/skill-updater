@@ -21,7 +21,7 @@ skillup
 You can also build it with Go 1.25.8 or newer. Keep Git on your PATH.
 
 ```sh
-go install github.com/M1chlCZ/skill-updater/cmd/skillup@v0.10.0
+go install github.com/M1chlCZ/skill-updater/cmd/skillup@v0.11.0
 skillup
 ```
 
@@ -88,6 +88,22 @@ the confirmation as needed. A targeted text update stops if the checkout
 is shared or incoming changes touch files outside the selected skill.
 Targeted updates also stop when the selected folder or checkout
 overlaps a separate installation outside its scope.
+
+### Discover skills on GitHub
+
+Open **Ctrl+P → Discover Skills**, type a keyword, and press **Enter**.
+Discovery uses a recent [GitHub CLI](https://cli.github.com/manual/gh_skill_search)
+with `gh skill search` and an active `gh auth login` for GitHub.com.
+Use **↑/↓** to move between results, **Page Up** and **Page Down** to
+read longer descriptions, and **/** to edit the query. A failed search,
+including a GitHub rate limit, keeps the previous results.
+
+Each result shows its repository and exact `SKILL.md` path. **Installed**
+appears when both fields match recorded install metadata or a verified
+**Link GitHub source** association. Press **Enter** on a result to read its
+`SKILL.md` at the displayed commit. Press **Esc** to return to the results,
+or to return to the inventory while a request is running. Search and preview
+leave your installations untouched.
 
 ## Which skills get updated?
 

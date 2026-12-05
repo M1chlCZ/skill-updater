@@ -18,7 +18,9 @@ func (m screen) content() string {
 		return m.popupView()
 	case m.panel == commandPanel:
 		return m.commandsView()
-	case m.panel == skillPanel || m.panel == helpPanel || m.panel == previewPanel:
+	case m.panel == discoverPanel:
+		return m.discoveryView()
+	case m.panel == skillPanel || m.panel == helpPanel || m.panel == previewPanel || m.panel == remotePreviewPanel:
 		return m.detailsView()
 	default:
 		return m.dashboardView()

@@ -65,6 +65,19 @@ func TestPairFromMenuAndUpdate(t *testing.T) {
 			t.Fatalf("%s: %+v", name, got)
 		}
 	}
+	for sourcePath, want := range map[string]bool{
+		"skills/demo/SKILL.md":             true,
+		"skills/family-one/SKILL.md":       true,
+		"examples/demo/SKILL.md":           false,
+		"skills/family-edited/SKILL.md":    false,
+		"skills/family-owned/SKILL.md":     false,
+		"skills/family-duplicate/SKILL.md": false,
+	} {
+		result := discoveredSkill{Repo: "EXAMPLE/demo", Path: sourcePath}
+		if result.installed(rows) != want {
+			t.Errorf("%s: wanted Installed=%t", sourcePath, want)
+		}
+	}
 	for i, want := range []string{updated, current} {
 		rows, err = scan(ctx, cfg, i == 0, skillSelection{name: "demo"})
 		if err != nil || len(rows) != 1 || rows[0].status != want {

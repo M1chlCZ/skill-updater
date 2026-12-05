@@ -22,6 +22,8 @@ const (
 	menuPanel
 	sourcePanel
 	previewPanel
+	discoverPanel
+	remotePreviewPanel
 	panelMaxWidth = 74
 )
 
@@ -36,6 +38,7 @@ const (
 	commandHelp
 	commandDetails
 	commandLinkSource
+	commandDiscover
 )
 
 type panelCommand struct {
@@ -52,6 +55,7 @@ var (
 	helpCommand           = panelCommand{commandHelp, "Show keyboard shortcuts", "?"}
 	detailsCommand        = panelCommand{commandDetails, "View details", ""}
 	linkSourceCommand     = panelCommand{commandLinkSource, "Link GitHub source", ""}
+	discoverCommand       = panelCommand{commandDiscover, "Discover Skills", ""}
 )
 
 func (m screen) canUpdateAll() bool {
@@ -135,7 +139,7 @@ func (m screen) commands() []panelCommand {
 			commands = append(commands, action)
 		}
 	}
-	commands = append(commands, searchCommand, helpCommand)
+	commands = append(commands, searchCommand, discoverCommand, helpCommand)
 	query := strings.ToLower(strings.TrimSpace(m.commandSearch.Value()))
 	return slices.DeleteFunc(commands, func(command panelCommand) bool {
 		return !strings.Contains(strings.ToLower(command.label), query)
@@ -170,6 +174,9 @@ func (m screen) handlePanel(msg tea.KeyPressMsg) (screen, tea.Cmd) {
 			return m.closeCommands()
 		} else if m.panel == helpPanel {
 			m.panel, m.panelScroll = m.helpReturn, m.helpScroll
+		} else if m.panel == remotePreviewPanel {
+			m.panel = discoverPanel
+			m.discovery.remote, m.discovery.preview = remoteSkillPreview{}, skillPreview{}
 		} else if m.panel == previewPanel {
 			m.panel, m.panelScroll = skillPanel, m.preview.detailScroll
 			m.preview = skillPreview{}
@@ -262,6 +269,8 @@ func (m screen) runCommand(action commandAction) (screen, tea.Cmd) {
 		m.panel, m.panelScroll = skillPanel, 0
 	case commandLinkSource:
 		return m.openSource()
+	case commandDiscover:
+		return m.openDiscovery()
 	}
 	return m, nil
 }
@@ -378,6 +387,8 @@ func (m screen) helpLines() []string {
 			lines = append(lines, "  "+action.label)
 		}
 		return append(lines, "Ctrl+P      Open command palette", "q           Quit")
+	case remotePreviewPanel:
+		return []string{"↑/↓ or PgUp/PgDn  Scroll SKILL.md", "Home/End          First/last line", "Esc  Return to discovery results", "q    Quit"}
 	case previewPanel:
 		return []string{"↑/↓ or PgUp/PgDn  Scroll SKILL.md", "Home/End          First/last line", "Esc  Return to skill details", "Ctrl+P Open command palette", "q      Quit"}
 	case skillPanel:
@@ -423,9 +434,14 @@ func (m screen) panelViewport() viewport.Model {
 		header++
 	}
 	view := viewport.New(viewport.WithWidth(width), viewport.WithHeight(max(0, height-header)))
-	if m.panel == previewPanel {
+	switch m.panel {
+	case previewPanel:
 		view.SetContent(ansi.Hardwrap(m.preview.content, max(1, width), true))
-	} else {
+	case remotePreviewPanel:
+		remote := m.discovery.remote
+		source := wrapLines([]string{remote.skill.Repo, remote.skill.Path, "Commit " + remote.revision}, width)
+		view.SetContent(strings.Join(source, "\n") + "\n\n" + ansi.Hardwrap(m.discovery.preview.content, max(1, width), true))
+	default:
 		view.SetContentLines(wrapLines(lines, width))
 	}
 	view.SetYOffset(m.panelScroll)
@@ -446,6 +462,9 @@ func (m screen) detailsView() string {
 	}
 	if m.panel == previewPanel && m.selected != nil {
 		title = "SKILL.md · " + printable(m.selected.name)
+	}
+	if m.panel == remotePreviewPanel {
+		title = "SKILL.md · " + printable(m.discovery.remote.skill.SkillName)
 	}
 	if m.panel == skillPanel && m.selected != nil {
 		title = printable(m.selected.name)

@@ -40,6 +40,7 @@ type screen struct {
 	menuChoice              commandAction
 	sourceInput             textinput.Model
 	pairing                 bool
+	discovery               discoveryState
 }
 
 type scanResult struct {
@@ -229,13 +230,23 @@ func (m screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		resizeInput(&m.search, max(1, m.width-3))
 		resizeInput(&m.commandSearch, max(1, min(m.width, panelMaxWidth)-3))
 		resizeInput(&m.sourceInput, max(1, min(m.width-6, 44)))
+		resizeInput(&m.discovery.input, max(1, min(m.width, panelMaxWidth)-3))
+		if m.panel == discoverPanel {
+			_, view := m.discoveryPage()
+			m.discovery.scroll = view.YOffset()
+		}
+		if m.discovery.preview.loaded && min(m.width, panelMaxWidth) != m.discovery.preview.width {
+			m.discovery.preview.render(min(m.width, panelMaxWidth))
+		}
 		if m.preview.loaded && min(m.width, panelMaxWidth) != m.preview.width {
 			m.preview.render(min(m.width, panelMaxWidth))
 		}
-		if m.panel == skillPanel || m.panel == helpPanel || m.panel == previewPanel {
+		if m.panel == skillPanel || m.panel == helpPanel || m.panel == previewPanel || m.panel == remotePreviewPanel {
 			view := m.panelViewport()
 			m.panelScroll = view.YOffset()
 		}
+	case discoveryResult:
+		return m.finishDiscovery(msg), nil
 	case pairResult:
 		if m.ctx.Err() != nil {
 			return m, tea.Quit
@@ -253,6 +264,11 @@ func (m screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return next, cmd
 	case spinner.TickMsg:
+		if m.discovery.request != nil && msg.ID == m.discovery.activity.ID() {
+			var cmd tea.Cmd
+			m.discovery.activity, cmd = m.discovery.activity.Update(msg)
+			return m, cmd
+		}
 		if m.busy {
 			var cmd tea.Cmd
 			m.activity, cmd = m.activity.Update(msg)
@@ -288,6 +304,9 @@ func (m screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.panel == sourcePanel && key != "ctrl+c" {
 			return m.handleSource(msg)
 		}
+		if m.panel == discoverPanel && key != "ctrl+c" {
+			return m.handleDiscovery(msg)
+		}
 		if m.confirm {
 			return m.handleConfirmation(msg)
 		}
@@ -301,7 +320,7 @@ func (m screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.applying || m.busy && m.ctx.Err() != nil {
 			return m, nil
 		}
-		if key == "ctrl+p" {
+		if key == "ctrl+p" && m.panel != remotePreviewPanel {
 			if m.panel == commandPanel {
 				return m.closeCommands()
 			}
@@ -377,6 +396,9 @@ func (m screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.runCommand(commandAll)
 		}
 	default:
+		if m.panel == discoverPanel && m.discovery.input.Focused() {
+			return m.editDiscovery(msg)
+		}
 		if m.panel == sourcePanel && !m.pairing {
 			var cmd tea.Cmd
 			m.sourceInput, cmd = m.sourceInput.Update(msg)

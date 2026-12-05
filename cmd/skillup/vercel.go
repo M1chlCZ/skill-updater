@@ -120,6 +120,17 @@ func inspectLocked(ctx context.Context, lock *globalLock, cache *sourceCache, ro
 		row.mark(skipped, "Lock entry is not a GitHub skill")
 		return
 	}
+	verifiable := validOID(entry.SkillFolderHash) && fs.ValidPath(entry.SkillPath) && !strings.ContainsAny(entry.SkillPath, "\\:\r\n")
+	dirInRepo := entry.SkillPath
+	if path.Base(dirInRepo) == "SKILL.md" {
+		dirInRepo = path.Dir(dirInRepo)
+	}
+	if verifiable && (entry.InstallMode == "" || entry.InstallMode == "symlink") {
+		// A lock may outlive the local installation it describes.
+		if info, err := os.Stat(filepath.Join(dir, "SKILL.md")); err == nil && info.Mode().IsRegular() {
+			row.githubPath = dirInRepo
+		}
+	}
 	if entry.PinnedRef != "" {
 		row.mark("Pinned", "Pinned by the installer to "+entry.PinnedRef)
 		return
@@ -128,7 +139,7 @@ func inspectLocked(ctx context.Context, lock *globalLock, cache *sourceCache, ro
 		row.mark(skipped, "Installer uses per-agent copies")
 		return
 	}
-	if !validOID(entry.SkillFolderHash) || !fs.ValidPath(entry.SkillPath) || strings.ContainsAny(entry.SkillPath, "\\:\r\n") {
+	if !verifiable {
 		row.mark(skipped, "Lock entry has no verifiable Git tree or skill path")
 		return
 	}
@@ -168,10 +179,6 @@ func inspectLocked(ctx context.Context, lock *globalLock, cache *sourceCache, ro
 	if err != nil || !validOID(commit) {
 		row.mark(failed, "Could not resolve the source branch")
 		return
-	}
-	dirInRepo := entry.SkillPath
-	if path.Base(dirInRepo) == "SKILL.md" {
-		dirInRepo = path.Dir(dirInRepo)
 	}
 	treeRef := commit + ":" + dirInRepo
 	if dirInRepo == "." {
