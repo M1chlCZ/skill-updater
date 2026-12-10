@@ -45,7 +45,7 @@ func (s discoveredSkill) installed(rows []*skill) bool {
 }
 
 func searchGitHubSkills(ctx context.Context, query string) ([]discoveredSkill, error) {
-	out, err := discoveryGitHubCLI(ctx, "skill", "search", "--json", "repo,path,skillName,description", "--", query)
+	out, err := runGitHubCLI(ctx, nil, "skill", "search", "--json", "repo,path,skillName,description", "--", query)
 	if err != nil {
 		return nil, err
 	}
@@ -61,7 +61,7 @@ func previewGitHubSkill(ctx context.Context, skill discoveredSkill) (remoteSkill
 		return remoteSkillPreview{}, errors.New("Invalid GitHub skill repository or path")
 	}
 	repo := "repos/" + skill.Repo
-	out, err := discoveryGitHubCLI(ctx, "api", "--hostname", "github.com", repo+"/commits/HEAD", "--jq", ".sha")
+	out, err := runGitHubCLI(ctx, nil, "api", "--hostname", "github.com", repo+"/commits/HEAD", "--jq", ".sha")
 	if err != nil {
 		return remoteSkillPreview{}, err
 	}
@@ -70,7 +70,7 @@ func previewGitHubSkill(ctx context.Context, skill discoveredSkill) (remoteSkill
 		return remoteSkillPreview{}, errors.New("GitHub returned an invalid commit")
 	}
 	filePath := (&url.URL{Path: skill.Path}).EscapedPath()
-	out, err = discoveryGitHubCLI(ctx, "api", "--hostname", "github.com", repo+"/contents/"+filePath+"?ref="+revision)
+	out, err = runGitHubCLI(ctx, nil, "api", "--hostname", "github.com", repo+"/contents/"+filePath+"?ref="+revision)
 	if err != nil {
 		return remoteSkillPreview{}, err
 	}
@@ -87,16 +87,17 @@ func previewGitHubSkill(ctx context.Context, skill discoveredSkill) (remoteSkill
 	return remoteSkillPreview{skill, revision, string(file.Content)}, nil
 }
 
-func discoveryGitHubCLI(ctx context.Context, args ...string) ([]byte, error) {
+func runGitHubCLI(ctx context.Context, env []string, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, "gh", args...)
 	cmd.Env = append(cmd.Environ(), "GH_HOST=github.com", "GH_PROMPT_DISABLED=1")
+	cmd.Env = append(cmd.Env, env...)
 	cmd.WaitDelay = 2 * time.Second
 	out, err := cmd.Output()
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
 	if errors.Is(err, exec.ErrNotFound) {
-		return nil, errors.New("Install GitHub CLI (gh) to discover skills")
+		return nil, errors.New("Install GitHub CLI (gh) to use GitHub skills")
 	}
 	var exit *exec.ExitError
 	if errors.As(err, &exit) {
@@ -106,7 +107,7 @@ func discoveryGitHubCLI(ctx context.Context, args ...string) ([]byte, error) {
 		case strings.Contains(lower, "rate limit"), strings.Contains(lower, "http 429"):
 			return nil, errors.New("GitHub rate limit reached. Try again later.")
 		case exit.ExitCode() == 4, strings.Contains(lower, "http 401"), strings.Contains(lower, "gh auth login"):
-			return nil, errors.New("Sign in with gh auth login to discover skills")
+			return nil, errors.New("Sign in with gh auth login to use GitHub skills")
 		case message != "":
 			return nil, fmt.Errorf("GitHub CLI: %s", message)
 		}

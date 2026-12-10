@@ -20,6 +20,8 @@ func (m screen) content() string {
 		return m.commandsView()
 	case m.panel == discoverPanel:
 		return m.discoveryView()
+	case m.panel == installTargetPanel || m.panel == installConfirmPanel:
+		return m.installView()
 	case m.panel == skillPanel || m.panel == helpPanel || m.panel == previewPanel || m.panel == remotePreviewPanel:
 		return m.detailsView()
 	default:
@@ -288,6 +290,9 @@ func skillDetails(row *skill, home string, full bool) []string {
 		lines = append(lines, "Source path  "+row.githubPath)
 	}
 	if full {
+		if row.githubPin != "" {
+			lines = append(lines, "Pin  "+row.githubPin)
+		}
 		if row.current != "" {
 			lines = append(lines, "Installed revision  "+row.current)
 		}

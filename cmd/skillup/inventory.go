@@ -28,6 +28,7 @@ type skill struct {
 	name, path, checkout    string
 	source, current, latest string
 	manager, githubPath     string
+	githubRef, githubPin    string
 	status, detail          string
 	locations               []location
 }

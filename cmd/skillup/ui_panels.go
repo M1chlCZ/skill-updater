@@ -24,6 +24,8 @@ const (
 	previewPanel
 	discoverPanel
 	remotePreviewPanel
+	installTargetPanel
+	installConfirmPanel
 	panelMaxWidth = 74
 )
 
@@ -217,6 +219,11 @@ func (m screen) handlePanel(msg tea.KeyPressMsg) (screen, tea.Cmd) {
 		}
 		return m, nil
 	}
+	if m.panel == remotePreviewPanel && key == installKey && !msg.IsRepeat {
+		m.panel = installTargetPanel
+		m.discovery.install = discoveryInstall{}
+		return m, nil
+	}
 	if m.panel == skillPanel && !msg.IsRepeat {
 		switch key {
 		case "enter":
@@ -388,7 +395,7 @@ func (m screen) helpLines() []string {
 		}
 		return append(lines, "Ctrl+P      Open command palette", "q           Quit")
 	case remotePreviewPanel:
-		return []string{"↑/↓ or PgUp/PgDn  Scroll SKILL.md", "Home/End          First/last line", "Esc  Return to discovery results", "q    Quit"}
+		return []string{"↑/↓ or PgUp/PgDn  Scroll SKILL.md", "Home/End          First/last line", installKey + "    Install pinned skill", "Esc  Return to discovery results", "q    Quit"}
 	case previewPanel:
 		return []string{"↑/↓ or PgUp/PgDn  Scroll SKILL.md", "Home/End          First/last line", "Esc  Return to skill details", "Ctrl+P Open command palette", "q      Quit"}
 	case skillPanel:
@@ -465,6 +472,13 @@ func (m screen) detailsView() string {
 	}
 	if m.panel == remotePreviewPanel {
 		title = "SKILL.md · " + printable(m.discovery.remote.skill.SkillName)
+		controls = installKey + " install · Esc back · ↑/↓ scroll"
+		if width < 33 {
+			controls = installKey + " install · Esc back · ↑/↓"
+		}
+		if width < 25 {
+			controls = installKey + " install · Esc back"
+		}
 	}
 	if m.panel == skillPanel && m.selected != nil {
 		title = printable(m.selected.name)

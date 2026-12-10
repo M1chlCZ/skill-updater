@@ -21,7 +21,7 @@ skillup
 You can also build it with Go 1.25.8 or newer. Keep Git on your PATH.
 
 ```sh
-go install github.com/M1chlCZ/skill-updater/cmd/skillup@v0.11.0
+go install github.com/M1chlCZ/skill-updater/cmd/skillup@v0.12.0
 skillup
 ```
 
@@ -104,6 +104,14 @@ appears when both fields match recorded install metadata or a verified
 `SKILL.md` at the displayed commit. Press **Esc** to return to the results,
 or to return to the inventory while a request is running. Search and preview
 leave your installations untouched.
+
+On macOS and Linux, press **i** in the remote preview and choose **Codex**
+or **Claude Code** to install for your user account. Review the repository,
+skill path, commit, and destination, then press **y** to install or **Esc**
+to go back. Skillup uses [GitHub CLI](https://cli.github.com/manual/gh_skill_install)
+to install the exact revision you reviewed. It stops if the destination
+or shared skill directory already has an entry with that name. After
+installation, the skill appears as **Pinned** in the inventory.
 
 ## Which skills get updated?
 

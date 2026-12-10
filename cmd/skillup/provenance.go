@@ -47,6 +47,7 @@ func (s *skill) readInstallerMetadata() {
 			Path  string `yaml:"github-path"`
 			Tree  string `yaml:"github-tree-sha"`
 			Pin   string `yaml:"github-pinned"`
+			Ref   string `yaml:"github-ref"`
 			Local string `yaml:"local-path"`
 		}
 	}
@@ -73,6 +74,7 @@ func (s *skill) readInstallerMetadata() {
 	if err == nil && repo.Scheme == "https" && repo.Host != "" && repo.User == nil && repo.RawQuery == "" &&
 		repoName.MatchString(strings.TrimPrefix(repo.Path, "/")) && fs.ValidPath(meta.Path) && validOID(meta.Tree) {
 		s.manager, s.source, s.current, s.githubPath = githubCLI, meta.Repo, meta.Tree, meta.Path
+		s.githubRef, s.githubPin = meta.Ref, meta.Pin
 		s.mark(skipped, "Use gh skill update")
 		if meta.Pin != "" {
 			s.mark("Pinned", "Pinned by GitHub CLI")

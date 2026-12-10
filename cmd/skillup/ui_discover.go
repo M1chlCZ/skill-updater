@@ -22,6 +22,7 @@ type discoveryState struct {
 	err           error
 	remote        remoteSkillPreview
 	preview       skillPreview
+	install       discoveryInstall
 }
 
 type discoveryRequest struct {

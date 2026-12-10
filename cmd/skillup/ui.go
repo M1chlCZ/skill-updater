@@ -245,6 +245,8 @@ func (m screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			view := m.panelViewport()
 			m.panelScroll = view.YOffset()
 		}
+	case discoveryInstallResult:
+		return m.finishInstall(msg)
 	case discoveryResult:
 		return m.finishDiscovery(msg), nil
 	case pairResult:
@@ -285,7 +287,9 @@ func (m screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		rows := make([]*skill, len(msg.rows))
 		for i, row := range msg.rows {
 			preview := *row
-			preview.mark(checkingStatus, "Waiting for source status")
+			if preview.githubPin == "" {
+				preview.mark(checkingStatus, "Waiting for source status")
+			}
 			rows[i] = &preview
 		}
 		m.checking = true
@@ -303,6 +307,9 @@ func (m screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.panel == sourcePanel && key != "ctrl+c" {
 			return m.handleSource(msg)
+		}
+		if m.panel == installTargetPanel || m.panel == installConfirmPanel {
+			return m.handleInstall(msg)
 		}
 		if m.panel == discoverPanel && key != "ctrl+c" {
 			return m.handleDiscovery(msg)
